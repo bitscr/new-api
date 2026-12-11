@@ -278,21 +278,29 @@ type OpenAIVideoResponse struct {
 }
 
 type InputTokenDetails struct {
-	CacheWriteTokens     *int `json:"cache_write_tokens,omitempty"`
-	CachedTokens         int  `json:"cached_tokens"`
-	CachedCreationTokens int  `json:"cached_creation_tokens,omitempty"`
-	TextTokens           int  `json:"text_tokens"`
-	AudioTokens          int  `json:"audio_tokens"`
-	ImageTokens          int  `json:"image_tokens"`
+	CacheWriteTokens         *int `json:"cache_write_tokens,omitempty"`
+	CachedTokens             int  `json:"cached_tokens"`
+	CachedCreationTokens     int  `json:"cached_creation_tokens,omitempty"`
+	CacheCreationInputTokens int  `json:"cache_creation_input_tokens,omitempty"`
+	TextTokens               int  `json:"text_tokens"`
+	AudioTokens              int  `json:"audio_tokens"`
+	ImageTokens              int  `json:"image_tokens"`
 }
 
-// GetCacheCreationTokens treats the official and legacy spellings as aliases,
-// including an explicitly reported zero. They must never be added together.
+// GetCacheCreationTokens treats the official, legacy, and OpenAI-compatible
+// explicit-cache spellings as aliases without double-counting, and clamps
+// negative upstream values to zero.
 func (d InputTokenDetails) GetCacheCreationTokens() int {
+	var total int
 	if d.CacheWriteTokens != nil {
-		return *d.CacheWriteTokens
+		total = max(*d.CacheWriteTokens, d.CacheCreationInputTokens)
+	} else {
+		total = max(d.CachedCreationTokens, d.CacheCreationInputTokens)
 	}
-	return d.CachedCreationTokens
+	if total < 0 {
+		return 0
+	}
+	return total
 }
 
 type OutputTokenDetails struct {

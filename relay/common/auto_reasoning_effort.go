@@ -100,7 +100,15 @@ func PrepareEffortPassthrough(c *gin.Context, info *RelayInfo, storage basecommo
 	SetReasoningEffortFromRequest(info, body)
 	SetConversationUpstreamRequest(info, body)
 	if auto {
+		if info != nil {
+			info.UpstreamRequestBodySize = 0
+			info.UpstreamRequestGetBody = nil
+		}
 		return bytes.NewReader(body), nil
+	}
+	if info != nil && storage != nil {
+		info.UpstreamRequestBodySize = storage.Size()
+		info.UpstreamRequestGetBody = storage.NewReader
 	}
 	return basecommon.ReaderOnly(storage), nil
 }

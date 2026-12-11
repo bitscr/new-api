@@ -51,7 +51,7 @@ func hasCustomModelRatio(modelName string, currentRatio float64) bool {
 // Minimum consumption applies only to a positive cost. Credits retain the
 // existing precision, and an exactly balanced request costs zero.
 func roundSignedQuota(cost decimal.Decimal, minimumPositive bool) int {
-	quota := int(cost.Round(0).IntPart())
+	quota := decimalToQuota(cost)
 	if minimumPositive && cost.IsPositive() && quota == 0 {
 		return 1
 	}
@@ -65,7 +65,7 @@ func calculateAudioQuota(info QuotaInfo) int {
 		groupRatio := decimal.NewFromFloat(info.GroupRatio)
 
 		quota := modelPrice.Mul(quotaPerUnit).Mul(groupRatio)
-		return int(quota.IntPart())
+		return decimalToQuota(quota)
 	}
 
 	completionRatio := decimal.NewFromFloat(ratio_setting.GetCompletionRatio(info.ModelName))

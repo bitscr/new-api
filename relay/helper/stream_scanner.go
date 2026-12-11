@@ -32,6 +32,12 @@ func getScannerBufferSize() int {
 	return DefaultMaxScannerBufferSize
 }
 
+func NewStreamScanner(reader io.Reader) *bufio.Scanner {
+	scanner := bufio.NewScanner(reader)
+	scanner.Buffer(make([]byte, InitialScannerBufferSize), getScannerBufferSize())
+	return scanner
+}
+
 func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo, dataHandler func(data string, sr *StreamResult)) {
 	streamScannerHandler(c, resp, info, dataHandler, true)
 }
@@ -113,8 +119,7 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 		}
 	}()
 
-	scanner := bufio.NewScanner(body)
-	scanner.Buffer(make([]byte, InitialScannerBufferSize), getScannerBufferSize())
+	scanner := NewStreamScanner(body)
 	scanner.Split(bufio.ScanLines)
 	go scanStreamEvents(scanCtx, scanner, ticker, streamingTimeout, events, scannerStopped)
 
@@ -238,14 +243,15 @@ func scanStreamEvents(ctx context.Context, scanner *bufio.Scanner, ticker *time.
 		}
 		ticker.Reset(timeout)
 		data := scanner.Text()
-		if !strings.HasPrefix(data, "data:") {
+		data, hasDataPrefix := strings.CutPrefix(data, "data:")
+		data = strings.TrimSpace(data)
+		if !hasDataPrefix && data != "[DONE]" {
 			continue
 		}
-		data = strings.TrimSpace(strings.TrimPrefix(data, "data:"))
 		if data == "" {
 			continue
 		}
-		if strings.HasPrefix(data, "[DONE]") {
+		if data == "[DONE]" {
 			send(scannedStreamEvent{endReason: relaycommon.StreamEndReasonDone})
 			return
 		}

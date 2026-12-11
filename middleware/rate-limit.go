@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -12,18 +13,30 @@ import (
 
 var timeFormat = "2006-01-02T15:04:05.000Z"
 
+// statusClientClosedRequest is the nginx convention for a request the client
+// abandoned before the server responded.
+const statusClientClosedRequest = 499
+
 var inMemoryRateLimiter common.InMemoryRateLimiter
+
+func requestCanceledByClient(c *gin.Context, err error) bool {
+	return errors.Is(err, context.Canceled) && c.Request != nil && errors.Is(c.Request.Context().Err(), context.Canceled)
+}
 
 var defNext = func(c *gin.Context) {
 	c.Next()
 }
 
 func redisRateLimiter(c *gin.Context, maxRequestNum int, duration int64, mark string) {
-	ctx := context.Background()
+	ctx := c.Request.Context()
 	rdb := common.RDB
 	key := "rateLimit:" + mark + c.ClientIP()
 	listLength, err := rdb.LLen(ctx, key).Result()
 	if err != nil {
+		if requestCanceledByClient(c, err) {
+			c.AbortWithStatus(statusClientClosedRequest)
+			return
+		}
 		fmt.Println(err.Error())
 		c.Status(http.StatusInternalServerError)
 		c.Abort()
@@ -153,10 +166,14 @@ func userRateLimitFactory(maxRequestNum int, duration int64, mark string) func(c
 // userRedisRateLimiter is like redisRateLimiter but accepts a pre-built key
 // (to support user-ID-based keys).
 func userRedisRateLimiter(c *gin.Context, maxRequestNum int, duration int64, key string) {
-	ctx := context.Background()
+	ctx := c.Request.Context()
 	rdb := common.RDB
 	listLength, err := rdb.LLen(ctx, key).Result()
 	if err != nil {
+		if requestCanceledByClient(c, err) {
+			c.AbortWithStatus(statusClientClosedRequest)
+			return
+		}
 		fmt.Println(err.Error())
 		c.Status(http.StatusInternalServerError)
 		c.Abort()

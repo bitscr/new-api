@@ -61,7 +61,7 @@ func ClaudeData(c *gin.Context, resp dto.ClaudeResponse) error {
 
 func ClaudeChunkData(c *gin.Context, resp dto.ClaudeResponse, data string) {
 	eventData := fmt.Sprintf("event: %s\n", resp.Type)
-	chunkData := fmt.Sprintf("data: %s\n", data)
+	chunkData := fmt.Sprintf("data: %s", data)
 	relaycommon.AppendConversationClientResponse(c, []byte(eventData))
 	relaycommon.AppendConversationClientResponse(c, []byte(chunkData+"\n\n"))
 	c.Render(-1, common.CustomEvent{Data: eventData})

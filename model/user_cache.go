@@ -128,11 +128,17 @@ func cacheGetUserBase(userId int) (*UserBase, error) {
 	if !common.RedisEnabled {
 		return nil, fmt.Errorf("redis is not enabled")
 	}
+	cacheKey := getUserCacheKey(userId)
 	var userCache UserBase
 	// Try getting from Redis first
-	err := common.RedisHGetObj(getUserCacheKey(userId), &userCache)
+	err := common.RedisHGetObj(cacheKey, &userCache)
 	if err != nil {
 		return nil, err
+	}
+	// 校验缓存关键字段完整性，防止残缺或错位哈希污染鉴权状态
+	if userCache.Id != userId || userCache.Status == 0 {
+		_ = common.RedisDelKey(cacheKey)
+		return nil, fmt.Errorf("corrupted user cache entry for user %d", userId)
 	}
 	return &userCache, nil
 }

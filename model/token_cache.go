@@ -55,10 +55,16 @@ func cacheGetTokenByKey(key string) (*Token, error) {
 	if !common.RedisEnabled {
 		return nil, fmt.Errorf("redis is not enabled")
 	}
+	cacheKey := fmt.Sprintf("token:%s", hmacKey)
 	var token Token
-	err := common.RedisHGetObj(fmt.Sprintf("token:%s", hmacKey), &token)
+	err := common.RedisHGetObj(cacheKey, &token)
 	if err != nil {
 		return nil, err
+	}
+	// 校验缓存关键字段完整性，防止因 TTL 竞态或残缺哈希导致鉴权异常
+	if token.Id <= 0 || token.UserId <= 0 || token.Status == 0 {
+		_ = common.RedisDelKey(cacheKey)
+		return nil, fmt.Errorf("corrupted token cache entry")
 	}
 	token.Key = key
 	return &token, nil

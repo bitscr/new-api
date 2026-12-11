@@ -311,6 +311,7 @@ func findOrCreateOAuthUser(c *gin.Context, provider oauth.Provider, oauthUser *o
 	if err != nil {
 		return nil, err
 	}
+	user.InviterId = inviterId
 	registrationCode, _ := session.Get("registration_code").(string)
 	registrationCodeRequired := setting.IsRegistrationCodeRequired()
 	registrationSource := "oauth:" + provider.GetName()

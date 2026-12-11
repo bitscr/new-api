@@ -288,19 +288,34 @@ func parseDeepSeekBalanceUSD(balanceInfos []DeepSeekBalanceInfo) (float64, error
 		return 0, errors.New("balance info not found")
 	}
 
+	usdIndex := -1
 	cnyIndex := -1
 	for i, balanceInfo := range balanceInfos {
 		switch normalizeDeepSeekCurrency(balanceInfo.Currency) {
 		case "USD":
-			return convertDeepSeekBalanceToUSD(balanceInfo)
+			if usdIndex == -1 {
+				usdIndex = i
+			}
 		case "CNY":
 			if cnyIndex == -1 {
 				cnyIndex = i
 			}
 		}
 	}
+	if usdIndex != -1 {
+		balance, err := convertDeepSeekBalanceToUSD(balanceInfos[usdIndex])
+		if err != nil {
+			return 0, err
+		}
+		if balance > 0 {
+			return balance, nil
+		}
+	}
 	if cnyIndex != -1 {
 		return convertDeepSeekBalanceToUSD(balanceInfos[cnyIndex])
+	}
+	if usdIndex != -1 {
+		return 0, nil
 	}
 	return 0, errors.New("currency USD or CNY not found")
 }

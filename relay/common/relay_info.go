@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -165,6 +166,12 @@ type RelayInfo struct {
 	UseRuntimeHeadersOverride             bool
 	ParamOverrideAudit                    []string
 	ConversationCapture                   *ConversationCapture
+
+	// UpstreamRequestBodySize and UpstreamRequestGetBody preserve body metadata
+	// when the outbound body is a type-erased io.Reader over BodyStorage so
+	// net/http can set Content-Length and transparently retry HTTP/2 stream resets.
+	UpstreamRequestBodySize int64
+	UpstreamRequestGetBody  func() (io.ReadCloser, error)
 
 	PriceData types.PriceData
 

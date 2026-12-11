@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -42,6 +43,32 @@ func EnableChannel(channelId int, usingKey string, channelName string) {
 	}
 }
 
+// RelayErrorSource tells where a failed attempt went wrong: "channel" for the
+// channel's own key or config (channel:* codes), "transport" when the
+// upstream could not be reached, "local" for an error new-api raised itself
+// before or without an upstream answer, and "upstream" for an upstream error
+// response.
+func RelayErrorSource(err *types.NewAPIError) string {
+	switch {
+	case types.IsChannelError(err):
+		return "channel"
+	case err.GetErrorCode() == types.ErrorCodeDoRequestFailed:
+		return "transport"
+	case err.GetErrorType() != types.ErrorTypeNewAPIError:
+		return "upstream"
+	}
+	switch err.GetErrorCode() {
+	case types.ErrorCodeReadResponseBodyFailed, types.ErrorCodeBadResponseStatusCode, types.ErrorCodeBadResponse,
+		types.ErrorCodeBadResponseBody, types.ErrorCodeEmptyResponse, types.ErrorCodeAwsInvokeError:
+		return "upstream"
+	}
+	var inner *types.NewAPIError
+	if errors.As(err.Unwrap(), &inner) && inner != err {
+		return RelayErrorSource(inner)
+	}
+	return "local"
+}
+
 func ShouldDisableChannel(err *types.NewAPIError) bool {
 	if !common.AutomaticDisableChannelEnabled {
 		return false
@@ -49,8 +76,15 @@ func ShouldDisableChannel(err *types.NewAPIError) bool {
 	if err == nil {
 		return false
 	}
-	if types.IsChannelError(err) {
+	// Channel key and config errors fail for every request, so they disable.
+	// Errors new-api raised itself never do: the request may not have reached
+	// the upstream, and their message can carry client input that would
+	// otherwise match a disable keyword.
+	switch RelayErrorSource(err) {
+	case "channel":
 		return true
+	case "local":
+		return false
 	}
 	if types.IsSkipRetryError(err) {
 		return false

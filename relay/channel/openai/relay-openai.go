@@ -690,6 +690,22 @@ func OpenaiHandlerWithUsage(c *gin.Context, info *relaycommon.RelayInfo, resp *h
 	if usageResp.InputTokensDetails != nil {
 		usageResp.PromptTokensDetails.ImageTokens += usageResp.InputTokensDetails.ImageTokens
 		usageResp.PromptTokensDetails.TextTokens += usageResp.InputTokensDetails.TextTokens
+		usageResp.PromptTokensDetails.AudioTokens += usageResp.InputTokensDetails.AudioTokens
+		if usageResp.PromptTokensDetails.CachedTokens == 0 && usageResp.InputTokensDetails.CachedTokens > 0 {
+			usageResp.PromptTokensDetails.CachedTokens = usageResp.InputTokensDetails.CachedTokens
+		}
+		if usageResp.PromptTokensDetails.CachedCreationTokens == 0 && usageResp.InputTokensDetails.CachedCreationTokens > 0 {
+			usageResp.PromptTokensDetails.CachedCreationTokens = usageResp.InputTokensDetails.CachedCreationTokens
+		}
+		if usageResp.PromptTokensDetails.CacheWriteTokens == nil && usageResp.InputTokensDetails.CacheWriteTokens != nil {
+			usageResp.PromptTokensDetails.CacheWriteTokens = usageResp.InputTokensDetails.CacheWriteTokens
+		}
+		if usageResp.PromptTokensDetails.CacheCreationInputTokens == 0 && usageResp.InputTokensDetails.CacheCreationInputTokens > 0 {
+			usageResp.PromptTokensDetails.CacheCreationInputTokens = usageResp.InputTokensDetails.CacheCreationInputTokens
+		}
+	}
+	if usageResp.OutputTokensDetails != nil {
+		usageResp.CompletionTokenDetails = *usageResp.OutputTokensDetails
 	}
 	applyUsagePostProcessing(info, &usageResp.Usage, responseBody)
 	return &usageResp.Usage, nil
