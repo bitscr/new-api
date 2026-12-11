@@ -1,0 +1,143 @@
+name: Build & overwrite version release
+
+# 手动触发：输入目标版本号（如 v1.0.0），重新编译前后端二进制并覆盖对应的 Git Tag 与 GitHub Release 产物。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Target version / release tag to build and overwrite (e.g. v1.0.0)"
+        required: true
+        type: string
+      overwrite_tag:
+        description: "Force-update the git tag to the current commit if it already exists"
+        required: false
+        default: true
+        type: boolean
+      make_latest:
+        description: "Mark this release as the repository latest release"
+        required: false
+        default: true
+        type: boolean
+      platforms:
+        description: "Comma-separated Linux targets (amd64,arm64,386,armv7)"
+        required: false
+        default: "amd64,arm64,386,armv7"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and overwrite release binaries
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate and write version
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          VERSION="$(printf '%s' "$INPUT_VERSION" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [ -z "$VERSION" ]; then
+            echo "::error::version input must not be empty"
+            exit 1
+          fi
+          if [[ "$VERSION" =~ [[:space:]] ]]; then
+            echo "::error::version input must not contain whitespace: '$VERSION'"
+            exit 1
+          fi
+          echo "$VERSION" > VERSION
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      - name: Set up bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: latest
+
+      - name: Build frontend
+        working-directory: web
+        run: |
+          bun install --frozen-lockfile
+          DISABLE_ESLINT_PLUGIN='true' VITE_REACT_APP_VERSION="$(cat ../VERSION)" bun run build
+
+      - name: Build and package binaries
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          requested="${INPUT_PLATFORMS:-amd64,arm64,386,armv7}"
+          requested="${requested//[[:space:]]/}"
+          IFS=',' read -ra targets <<< "$requested"
+          built=0
+          seen=""
+          for spec in "${targets[@]}"; do
+            [ -z "$spec" ] && continue
+            case "$spec" in
+              amd64|arm64|386) goarch="$spec"; goarm="" ;;
+              armv7)           goarch="arm";   goarm="7" ;;
+              *)
+                echo "::error::Unsupported target '$spec'. Supported: amd64, arm64, 386, armv7"
+                exit 1
+                ;;
+            esac
+            if [[ " $seen " == *" $spec "* ]]; then
+              continue
+            fi
+            seen="$seen $spec"
+            env GOOS=linux GOARCH="$goarch" ${goarm:+GOARM=$goarm} go build -trimpath \
+              -ldflags "-s -w -X 'github.com/QuantumNous/new-api/common.Version=$(cat VERSION)'" \
+              -o "release/new-api-linux-$spec" .
+            tar -C release -czf "release/new-api-linux-$spec.tar.gz" "new-api-linux-$spec"
+            sha256sum "release/new-api-linux-$spec.tar.gz" > "release/new-api-linux-$spec.tar.gz.sha256"
+            built=$((built + 1))
+          done
+          if [ "$built" -eq 0 ]; then
+            echo "::error::At least one target architecture must be specified"
+            exit 1
+          fi
+          ls -lh release/
+
+      - name: Overwrite git tag
+        if: ${{ inputs.overwrite_tag }}
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          git tag -f "$VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/$VERSION" --force
+
+      - name: Create or overwrite GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.version }}
+          name: ${{ steps.meta.outputs.version }}
+          make_latest: ${{ inputs.make_latest }}
+          files: |
+            release/*.tar.gz
+            release/*.sha256
+          generate_release_notes: true
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: new-api-${{ steps.meta.outputs.version }}
+          path: |
+            release/*.tar.gz
+            release/*.sha256
+          if-no-files-found: error
