@@ -40,7 +40,7 @@ type proxyURLConfig struct {
 
 // maxTimeoutSeconds is the largest number of seconds that still converts to a
 // time.Duration without overflowing (~292 years).
-const maxTimeoutSeconds = int(math.MaxInt64 / int64(time.Second))
+const maxTimeoutSeconds int64 = math.MaxInt64 / int64(time.Second)
 
 func checkRedirect(req *http.Request, via []*http.Request) error {
 	fetchSetting := system_setting.GetFetchSetting()
@@ -78,7 +78,7 @@ func newRelayHTTPTransport() *http.Transport {
 	// accepts the connection but never responds parks the goroutine forever and
 	// retains request body buffers on the heap. Once headers arrive, streaming is
 	// unaffected. Set RELAY_RESPONSE_HEADER_TIMEOUT=0 to disable.
-	if seconds := common.RelayResponseHeaderTimeout; seconds > 0 {
+	if seconds := int64(common.RelayResponseHeaderTimeout); seconds > 0 {
 		if seconds > maxTimeoutSeconds {
 			seconds = maxTimeoutSeconds
 		}
