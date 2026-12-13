@@ -249,12 +249,30 @@ ENVEOF
 fi
 
 # ---------- 备份并安装二进制 ----------
+cleanup_old_backups() { # $1=前缀(如 /usr/local/bin/new-api) $2=保留数量(默认 3)
+  prefix="$1"
+  keep="${2:-3}"
+  set -- "${prefix}.bak-"*
+  [ -e "$1" ] || return 0
+  total=$#
+  [ "$total" -gt "$keep" ] || return 0
+  remove_count=$((total - keep))
+  i=1
+  for old_bak in "$@"; do
+    [ "$i" -le "$remove_count" ] || break
+    rm -f "$old_bak"
+    log "已清理旧备份: $old_bak"
+    i=$((i + 1))
+  done
+}
+
 BAK=""
 if [ -f "$BIN" ]; then
   OLD_VER="$("$BIN" --version 2>/dev/null | head -n1 || true)"
   BAK="${BIN}.bak-$(date +%Y%m%d%H%M%S)"
   cp -a "$BIN" "$BAK"
   log "已备份旧二进制 → $BAK（版本 ${OLD_VER:-未知}）"
+  cleanup_old_backups "$BIN" 3
 fi
 place_bin "$NEW_BIN"
 log "二进制已就位: $BIN"
