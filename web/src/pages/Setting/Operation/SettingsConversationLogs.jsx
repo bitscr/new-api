@@ -485,6 +485,7 @@ export default function SettingsConversationLogs() {
             rowKey='id'
             columns={columns}
             dataSource={logs}
+            scroll={{ x: 'max-content' }}
             pagination={{
               currentPage: pagination.currentPage,
               pageSize: pagination.pageSize,

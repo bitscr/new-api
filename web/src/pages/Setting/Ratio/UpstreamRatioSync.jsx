@@ -101,6 +101,7 @@ function ConflictConfirmModal({ t, visible, items, onOk, onCancel }) {
         dataSource={items}
         pagination={false}
         size='small'
+        scroll={{ x: 'max-content' }}
       />
     </Modal>
   );
@@ -922,6 +923,7 @@ export default function UpstreamRatioSync(props) {
         <Table
           size='middle'
           pagination={false}
+          scroll={{ x: 'max-content' }}
           dataSource={billingChannels.map((item) => ({
             name: item.name,
             count: Object.keys(item.billing_expr || {}).length,

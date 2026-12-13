@@ -478,6 +478,7 @@ const ModelTestModal = ({
           <Table
             columns={columns}
             dataSource={dataSource}
+            scroll={{ x: 'max-content' }}
             rowSelection={{
               selectedRowKeys: selectedModelKeys,
               onChange: (keys) => {

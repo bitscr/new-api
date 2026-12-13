@@ -151,6 +151,19 @@ func RecordAutoModelTestOutcome(channel *model.Channel, modelName string, succes
 	if !AutoModelPermanentFailure(testErr) {
 		return
 	}
+	if operation_setting.IsAutoModelPenaltyWhitelisted(channel.Id, name) {
+		reason := testErr.Error()
+		if runes := []rune(reason); len(runes) > 200 {
+			reason = string(runes[:200])
+		}
+		for _, group := range strings.Split(channel.Group, ",") {
+			group = strings.TrimSpace(group)
+			if group != "" {
+				tripAutoModelWhitelistCooldown(group, name, channel.Id, "白名单惩罚(手动测试失败): "+reason, time.Now())
+			}
+		}
+		return
+	}
 	reason := testErr.Error()
 	if runes := []rune(reason); len(runes) > 200 {
 		reason = string(runes[:200])

@@ -160,6 +160,7 @@ const ModelPricingTable = ({
         pagination={false}
         size='small'
         bordered={false}
+        scroll={{ x: 'max-content' }}
         className='!rounded-lg'
       />
     );

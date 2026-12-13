@@ -366,7 +366,7 @@ export default function ModelPricingEditor({
                   },
                   onClick: () => setSelectedModelName(record.name),
                 })}
-                scroll={isMobile ? { x: 720 } : undefined}
+                scroll={{ x: 'max-content' }}
               />
             </div>
           </Card>

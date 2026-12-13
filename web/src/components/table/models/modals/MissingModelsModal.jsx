@@ -164,6 +164,7 @@ const MissingModelsModal = ({ visible, onClose, onConfigureModel, t }) => {
               <Table
                 columns={columns}
                 dataSource={dataSource}
+                scroll={{ x: 'max-content' }}
                 pagination={{
                   currentPage: currentPage,
                   pageSize: MODEL_TABLE_PAGE_SIZE,

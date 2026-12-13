@@ -131,7 +131,7 @@ const PricingTable = ({
               setCurrentPage(1);
             }
           }}
-          scroll={compactMode ? undefined : { x: 'max-content' }}
+          scroll={{ x: 'max-content' }}
           onRow={(record) => ({
             onClick: () => openModelDetail && openModelDetail(record),
             style: { cursor: 'pointer' },

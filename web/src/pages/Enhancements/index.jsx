@@ -3305,7 +3305,7 @@ function RiskUserBanConfirmContent({
         ]}
         dataSource={users}
         pagination={false}
-        scroll={{ y: 260 }}
+        scroll={{ x: 'max-content', y: 260 }}
         rowSelection={{
           selectedRowKeys: selectedUserIds,
           onChange: (keys) =>
@@ -3390,7 +3390,7 @@ function RiskIPSelectionBanConfirmContent({
         ]}
         dataSource={ips.map((ip) => ({ ip }))}
         pagination={false}
-        scroll={{ y: 260 }}
+        scroll={{ x: 'max-content', y: 260 }}
         rowSelection={{
           selectedRowKeys: selectedIPs,
           onChange: (keys) => setSelectedIPs(keys.map((key) => String(key))),
@@ -4231,6 +4231,7 @@ function RiskPanel({ data }) {
                 }))}
                 rowKey='_rowKey'
                 pagination={false}
+                scroll={{ x: 'max-content' }}
                 empty={<Empty description={t('暂无数据')} />}
               />
             </Card>
@@ -4259,6 +4260,7 @@ function RiskPanel({ data }) {
                 }))}
                 rowKey='_rowKey'
                 pagination={false}
+                scroll={{ x: 'max-content' }}
                 empty={<Empty description={t('暂无数据')} />}
               />
             </Card>

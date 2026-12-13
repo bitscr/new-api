@@ -167,6 +167,7 @@ export default function SettingsAutoModelCooldown() {
         dataSource={rows}
         rowKey={(row) => `${row.group}/${row.model}/${row.channel_id}`}
         pagination={false}
+        scroll={{ x: 'max-content' }}
         empty={<Empty description={t('当前没有组合处于冷却')} />}
       />
     </>

@@ -201,6 +201,8 @@ func InitOptionMap() {
 	common.OptionMap["AutoModelCooldownBaseMinutes"] = strconv.Itoa(operation_setting.AutoModelCooldownBaseMinutes())
 	common.OptionMap["AutoModelScoreDecayMinutes"] = strconv.Itoa(operation_setting.AutoModelScoreDecayMinutes())
 	common.OptionMap["AutoModelScoreRefreshSeconds"] = strconv.Itoa(operation_setting.AutoModelScoreRefreshSeconds())
+	common.OptionMap["AutoModelPenaltyWhitelist"] = operation_setting.AutoModelPenaltyWhitelistToJSONString()
+	common.OptionMap["AutoModelPenaltyWhitelistMinutes"] = strconv.Itoa(operation_setting.AutoModelPenaltyWhitelistMinutes())
 	common.OptionMap["AutoModelPermanentKeywords"] = operation_setting.AutoModelPermanentKeywordsToString()
 	common.OptionMap["AutoModelTransientKeywords"] = operation_setting.AutoModelTransientKeywordsToString()
 	common.OptionMap["AutoModelReliabilityThreshold"] = strconv.FormatFloat(
@@ -783,6 +785,10 @@ func updateOptionMap(key string, value string) (err error) {
 		autoModelSetIntOption(value, operation_setting.SetAutoModelScoreDecayMinutes)
 	case "AutoModelScoreRefreshSeconds":
 		autoModelSetIntOption(value, operation_setting.SetAutoModelScoreRefreshSeconds)
+	case "AutoModelPenaltyWhitelist":
+		err = operation_setting.SetAutoModelPenaltyWhitelist(value)
+	case "AutoModelPenaltyWhitelistMinutes":
+		autoModelSetIntOption(value, operation_setting.SetAutoModelPenaltyWhitelistMinutes)
 	case "AutoModelPermanentKeywords":
 		operation_setting.SetAutoModelPermanentKeywords(value)
 	case "AutoModelTransientKeywords":

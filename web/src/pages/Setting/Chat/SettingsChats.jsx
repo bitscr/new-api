@@ -467,6 +467,7 @@ export default function SettingsChats(props) {
                 columns={columns}
                 dataSource={filteredConfigs}
                 rowKey='id'
+                scroll={{ x: 'max-content' }}
                 pagination={{
                   pageSize: 10,
                   showSizeChanger: false,

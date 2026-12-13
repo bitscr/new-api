@@ -28,6 +28,7 @@ import ChannelsTabs from './ChannelsTabs';
 import { useChannelsData } from '../../../hooks/channels/useChannelsData';
 import { useIsMobile } from '../../../hooks/common/useIsMobile';
 import BatchTagModal from './modals/BatchTagModal';
+import BatchFetchModelsModal from './modals/BatchFetchModelsModal';
 import DeleteChannelRangeModal from './modals/DeleteChannelRangeModal';
 import DeleteChannelNameModal from './modals/DeleteChannelNameModal';
 import ModelTestModal from './modals/ModelTestModal';
@@ -59,6 +60,7 @@ const ChannelsPage = () => {
         editingChannel={channelsData.editingChannel}
       />
       <BatchTagModal {...channelsData} />
+      <BatchFetchModelsModal {...channelsData} />
       <DeleteChannelRangeModal {...channelsData} />
       <DeleteChannelNameModal {...channelsData} />
       <ModelTestModal {...channelsData} />

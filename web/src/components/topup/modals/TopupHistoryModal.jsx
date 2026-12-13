@@ -274,6 +274,7 @@ const TopupHistoryModal = ({ visible, onCancel, t }) => {
         dataSource={topups}
         loading={loading}
         rowKey='id'
+        scroll={{ x: 'max-content' }}
         pagination={{
           currentPage: page,
           pageSize: pageSize,

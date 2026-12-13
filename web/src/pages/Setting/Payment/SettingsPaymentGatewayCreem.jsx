@@ -321,6 +321,7 @@ export default function SettingsPaymentGatewayCreem(props) {
               columns={columns}
               dataSource={products}
               pagination={false}
+              scroll={{ x: 'max-content' }}
               empty={
                 <div className='text-center py-8'>
                   <Text type='tertiary'>{t('暂无产品配置')}</Text>

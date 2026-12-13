@@ -628,6 +628,7 @@ const CustomOAuthSetting = ({ serverAddress }) => {
           loading={loading}
           rowKey="id"
           pagination={false}
+          scroll={{ x: 'max-content' }}
           empty={t('暂无自定义 OAuth 提供商')}
         />
 

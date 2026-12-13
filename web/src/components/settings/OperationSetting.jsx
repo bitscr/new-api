@@ -99,7 +99,11 @@ const OperationSetting = () => {
        子组件就永远拿不到基准值,compareObjects 判不出变更 → 保存无反应) */
     AutoModelMaxAttempts: '4',
     AutoModelCooldownMaxHours: '6',
+    AutoModelCooldownBaseMinutes: '15',
     AutoModelScoreDecayMinutes: '360',
+    AutoModelScoreRefreshSeconds: '60',
+    AutoModelPenaltyWhitelist: '',
+    AutoModelPenaltyWhitelistMinutes: '10',
     AutoModelPermanentKeywords: '',
     AutoModelTransientKeywords: '',
   });

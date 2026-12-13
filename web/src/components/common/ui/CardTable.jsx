@@ -58,9 +58,12 @@ const CardTable = ({
   };
 
   if (!isMobile) {
+    const resolvedScroll = tableProps.scroll
+      ? { x: 'max-content', ...tableProps.scroll }
+      : { x: 'max-content' };
     const finalTableProps = hidePagination
-      ? { ...tableProps, pagination: false }
-      : tableProps;
+      ? { ...tableProps, scroll: resolvedScroll, pagination: false }
+      : { ...tableProps, scroll: resolvedScroll };
 
     return (
       <Table

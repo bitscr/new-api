@@ -1043,6 +1043,7 @@ export default function SettingsChannelAffinity(props) {
                 rowKey='id'
                 pagination={false}
                 size='small'
+                scroll={{ x: 'max-content' }}
               />
             ) : (
               <Form.TextArea
@@ -1394,6 +1395,7 @@ export default function SettingsChannelAffinity(props) {
             rowKey='id'
             pagination={false}
             size='small'
+            scroll={{ x: 'max-content' }}
           />
         </Form>
       </Modal>

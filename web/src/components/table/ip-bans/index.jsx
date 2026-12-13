@@ -735,6 +735,7 @@ const RelatedUsersModal = ({ visible, record, onClose }) => {
             dataSource={users}
             pagination={false}
             size='small'
+            scroll={{ x: 'max-content' }}
           />
         )}
       </Spin>

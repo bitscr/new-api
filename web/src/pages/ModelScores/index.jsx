@@ -537,6 +537,7 @@ const ModelScores = () => {
             columns={columns}
             dataSource={filteredRows}
             rowSelection={rowSelection}
+            scroll={{ x: 'max-content' }}
             pagination={{
               currentPage,
               pageSize,

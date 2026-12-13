@@ -1092,22 +1092,33 @@ html.dark .sbg-variant-green {
 }
 
 /* 表格滚动条样式 */
-.semi-table-body::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+.semi-table-body,
+.semi-table-container {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--semi-grey-3), 0.45) rgba(var(--semi-grey-1), 0.12);
 }
 
-.semi-table-body::-webkit-scrollbar-thumb {
-  background: rgba(var(--semi-grey-2), 0.3);
-  border-radius: 2px;
+.semi-table-body::-webkit-scrollbar,
+.semi-table-container::-webkit-scrollbar {
+  width: 8px;
+  height: 10px;
 }
 
-.semi-table-body::-webkit-scrollbar-thumb:hover {
-  background: rgba(var(--semi-grey-2), 0.5);
+.semi-table-body::-webkit-scrollbar-thumb,
+.semi-table-container::-webkit-scrollbar-thumb {
+  background: rgba(var(--semi-grey-3), 0.45);
+  border-radius: 5px;
 }
 
-.semi-table-body::-webkit-scrollbar-track {
-  background: transparent;
+.semi-table-body::-webkit-scrollbar-thumb:hover,
+.semi-table-container::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--semi-grey-4), 0.7);
+}
+
+.semi-table-body::-webkit-scrollbar-track,
+.semi-table-container::-webkit-scrollbar-track {
+  background: rgba(var(--semi-grey-1), 0.12);
+  border-radius: 5px;
 }
 
 /* 侧边抽屉滚动条样式 */

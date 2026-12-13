@@ -67,6 +67,8 @@ export const useChannelsData = () => {
   const [batchSetTagValue, setBatchSetTagValue] = useState('');
   const [showDeleteChannelRange, setShowDeleteChannelRange] = useState(false);
   const [showDeleteChannelName, setShowDeleteChannelName] = useState(false);
+  const [showBatchFetchModelsModal, setShowBatchFetchModelsModal] =
+    useState(false);
   const [channelDeletionLoading, setChannelDeletionLoading] = useState(false);
   const channelDeletionPending = useRef(false);
   const [compactMode, setCompactMode] = useTableCompactMode('channels');
@@ -1263,6 +1265,8 @@ export const useChannelsData = () => {
     deleteChannelNameLoading: channelDeletionLoading,
     closeDeleteChannelName,
     deleteChannelsByName,
+    showBatchFetchModelsModal,
+    setShowBatchFetchModelsModal,
 
     // Column states
     visibleColumns,

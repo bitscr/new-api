@@ -228,6 +228,7 @@ export default function ToolPriceSettings({ options }) {
             pagination={false}
             size='small'
             rowKey='id'
+            scroll={{ x: 'max-content' }}
           />
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <Button icon={<IconPlus />} onClick={addRow}>

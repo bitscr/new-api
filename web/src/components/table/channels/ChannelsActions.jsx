@@ -33,6 +33,7 @@ const ChannelsActions = ({
   batchDeleteChannels,
   setShowDeleteChannelRange,
   setShowDeleteChannelName,
+  setShowBatchFetchModelsModal,
   setShowBatchSetTag,
   testAllChannels,
   fixChannelsAbilities,
@@ -92,6 +93,15 @@ const ChannelsActions = ({
             className='w-full md:w-auto'
           >
             {t('批量设置标签')}
+          </Button>
+
+          <Button
+            size='small'
+            type='secondary'
+            onClick={() => setShowBatchFetchModelsModal(true)}
+            className='w-full md:w-auto'
+          >
+            {t('批量获取模型')}
           </Button>
 
           <Dropdown
@@ -196,6 +206,19 @@ const ChannelsActions = ({
                     }}
                   >
                     {t('处理全部渠道上游更新')}
+                  </Button>
+                </Dropdown.Item>
+                <Dropdown.Item>
+                  <Button
+                    size='small'
+                    type='secondary'
+                    className='w-full'
+                    onClick={() => {
+                      setBatchMenuVisible(false);
+                      setShowBatchFetchModelsModal(true);
+                    }}
+                  >
+                    {t('批量获取模型（筛选无模型渠道）')}
                   </Button>
                 </Dropdown.Item>
                 <Dropdown.Item>

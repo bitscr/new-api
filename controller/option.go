@@ -364,13 +364,19 @@ func UpdateOption(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": "无效的 AutoModelWeights JSON: " + err.Error()})
 			return
 		}
+	case "AutoModelPenaltyWhitelist":
+		if err = operation_setting.ValidateAutoModelPenaltyWhitelist(option.Value.(string)); err != nil {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": "无效的白名单配置: " + err.Error()})
+			return
+		}
 	case "AutoModelEnabled":
 		if option.Value.(string) != "true" && option.Value.(string) != "false" {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": "AutoModelEnabled 必须是 true 或 false"})
 			return
 		}
 	case "AutoModelMaxAttempts", "AutoModelCooldownMaxHours",
-		"AutoModelCooldownBaseMinutes", "AutoModelScoreDecayMinutes", "AutoModelScoreRefreshSeconds":
+		"AutoModelCooldownBaseMinutes", "AutoModelScoreDecayMinutes", "AutoModelScoreRefreshSeconds",
+		"AutoModelPenaltyWhitelistMinutes":
 		// 这些都是"至少 1"的正整数;写 0 或负数会直接让 auto 不可用。
 		// (确定性失败已无冷却时长选项:命中关键词即直接摘除模型,不再有冷却档。)
 		parsed, parseErr := strconv.Atoi(strings.TrimSpace(option.Value.(string)))

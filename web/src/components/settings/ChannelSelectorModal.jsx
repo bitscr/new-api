@@ -283,6 +283,7 @@ const ChannelSelectorModal = forwardRef(
             dataSource={paginatedData}
             rowKey='key'
             rowSelection={rowSelection}
+            scroll={{ x: 'max-content' }}
             pagination={{
               currentPage: currentPage,
               pageSize: pageSize,

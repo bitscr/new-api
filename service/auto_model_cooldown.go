@@ -330,6 +330,10 @@ func truncateAutoModelCooldownReason(reason string) string {
 
 // tripAutoModelCooldown 让一个 (分组, 模型, 渠道) 组合进入(或加重)抖动冷却。
 func tripAutoModelCooldown(group, name string, channelID int, reason string, now time.Time) {
+	if operation_setting.IsAutoModelPenaltyWhitelisted(channelID, name) {
+		tripAutoModelWhitelistCooldown(group, name, channelID, reason, now)
+		return
+	}
 	if group == "" || name == "" || channelID <= 0 {
 		return
 	}
@@ -372,6 +376,78 @@ func tripAutoModelCooldown(group, name string, channelID int, reason string, now
 		name, channelID, state.Until.Sub(now).Round(time.Second), state.Level, reason))
 }
 
+func applyAutoModelWhitelistCooldownAt(group, name string, channelID int, elapsedMs int64, failureReason string, observedAt time.Time) {
+	group = strings.TrimSpace(group)
+	name = strings.TrimSpace(name)
+	if group == "" || name == "" || channelID <= 0 {
+		return
+	}
+	if observedAt.IsZero() {
+		observedAt = time.Now()
+	}
+	reason := strings.TrimSpace(failureReason)
+	if elapsedMs > autoModelSlowLatencyMs {
+		if reason != "" {
+			reason = fmt.Sprintf("超时/失败（%dms）: %s", elapsedMs, reason)
+		} else {
+			reason = fmt.Sprintf("超时/失败（%dms）", elapsedMs)
+		}
+	} else if reason == "" {
+		reason = "请求失败"
+	}
+	reason = truncateAutoModelCooldownReason("白名单惩罚: " + reason)
+	tripAutoModelWhitelistCooldown(group, name, channelID, reason, observedAt)
+}
+
+// tripAutoModelWhitelistCooldown 对白名单内的 (渠道, 模型) 执行固定窗口惩罚(默认 10 分钟)，
+// 不做等级翻倍，到期后不残留 PendingRecovery。
+func tripAutoModelWhitelistCooldown(group, name string, channelID int, reason string, now time.Time) {
+	group = strings.TrimSpace(group)
+	name = strings.TrimSpace(name)
+	if group == "" || name == "" || channelID <= 0 {
+		return
+	}
+	if reason == "" {
+		reason = "白名单惩罚: 请求失败"
+	}
+	reason = truncateAutoModelCooldownReason(reason)
+	window := time.Duration(operation_setting.AutoModelPenaltyWhitelistMinutes()) * time.Minute
+	if window <= 0 {
+		window = 10 * time.Minute
+	}
+	db := model.DB
+	ctx, cancel := context.WithTimeout(context.Background(), autoModelScoreIOTimeout)
+	defer cancel()
+	autoModelCooldownMutex.Lock()
+	defer autoModelCooldownMutex.Unlock()
+	ensureAutoModelCooldownsLoadedLocked(ctx, db)
+
+	key := autoModelHealthKey(group, name, channelID)
+	if recoveredAt, recovered := autoModelCooldownRecoveries[key]; recovered {
+		if recoveredAt.After(now) {
+			return
+		}
+		delete(autoModelCooldownRecoveries, key)
+	}
+	prev, _ := autoModelCooldowns.Get(key)
+	if !prev.UpdatedAt.IsZero() && prev.UpdatedAt.After(now) {
+		return
+	}
+	state := autoModelCooldownState{
+		Until:     now.Add(window),
+		Level:     1,
+		Reason:    reason,
+		UpdatedAt: now,
+		pending:   &autoModelCooldownPendingWrite{group: group, name: name, channelID: channelID},
+	}
+	autoModelCooldowns.Set(key, state)
+	if err := persistAutoModelCooldownLocked(ctx, db, key, state); err != nil {
+		return
+	}
+	common.SysLog(fmt.Sprintf("auto model: 白名单组合 %s(渠道 %d)触发错误,禁止 %s 后自动回归路由池,原因:%s",
+		name, channelID, state.Until.Sub(now).Round(time.Second), reason))
+}
+
 // RecordAutoModelPermanentFailure 处理一次确定性失败(命中管理员配置的
 // 确定性失败关键词,见 AutoModelPermanentFailure)。
 //
@@ -403,6 +479,16 @@ func RecordAutoModelPermanentFailureAt(group, name string, channelID int, reason
 	unlock := lockAutoModelRoute(key)
 	defer unlock()
 	if autoModelObservationCleared(key, observedAt) {
+		return
+	}
+	if operation_setting.IsAutoModelPenaltyWhitelisted(channelID, name) {
+		// 白名单内的 (渠道, 模型) 照常参与评分，但不执行确定性删除，只进入白名单固定惩罚窗口。
+		autoModelScoreMutex.Lock()
+		autoModelHealth.Update(key, func(current autoModelOutcome, exists bool) autoModelOutcome {
+			return updateAutoModelOutcome(current, exists, false, false, false, 0, observedAt)
+		})
+		autoModelScoreMutex.Unlock()
+		applyAutoModelWhitelistCooldownAt(group, name, channelID, 0, reason, observedAt)
 		return
 	}
 	// Keep the route publication lock until the retirement transaction and the

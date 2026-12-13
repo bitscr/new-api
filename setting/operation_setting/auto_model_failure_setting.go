@@ -1,6 +1,9 @@
 package operation_setting
 
 import (
+	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +47,8 @@ const (
 	autoModelDefaultScoreDecayMinutes = 360
 	// autoModelDefaultScoreRefreshSeconds 是"auto 路由状态"页面的自动刷新间隔(秒)。
 	autoModelDefaultScoreRefreshSeconds = 60
+	// autoModelDefaultPenaltyWhitelistMinutes 是惩罚豁免白名单内组合每次报错后的固定冷却时间(分钟)。
+	autoModelDefaultPenaltyWhitelistMinutes = 10
 )
 
 // AutoModelCapabilityText 是一条"上游明说这个模型不提供某种能力"的判据。
@@ -137,11 +142,16 @@ func MatchAutoModelCapabilityText(haystack string) string {
 }
 
 var (
-	autoModelMaxAttempts         = autoModelDefaultMaxAttempts
-	autoModelCooldownMaxHours    = autoModelDefaultCooldownMaxHours
-	autoModelCooldownBaseMinutes = autoModelDefaultCooldownBaseMinutes
-	autoModelScoreDecayMinutes   = autoModelDefaultScoreDecayMinutes
-	autoModelScoreRefreshSeconds = autoModelDefaultScoreRefreshSeconds
+	autoModelMaxAttempts             = autoModelDefaultMaxAttempts
+	autoModelCooldownMaxHours        = autoModelDefaultCooldownMaxHours
+	autoModelCooldownBaseMinutes     = autoModelDefaultCooldownBaseMinutes
+	autoModelScoreDecayMinutes       = autoModelDefaultScoreDecayMinutes
+	autoModelScoreRefreshSeconds     = autoModelDefaultScoreRefreshSeconds
+	autoModelPenaltyWhitelistMinutes = autoModelDefaultPenaltyWhitelistMinutes
+	// autoModelPenaltyWhitelist 是渠道下模型白名单(channelID -> modelName -> true)。
+	// 白名单内的 (渠道, 模型) 组合不受到原有的翻倍冷却阶梯、确定性摘除与可靠性降级惩罚，
+	// 每次触发 error 时仅按 autoModelPenaltyWhitelistMinutes 固定时长暂停，时间结束自动回归路由池。
+	autoModelPenaltyWhitelist map[int]map[string]bool
 	// autoModelPermanentKeywords 是管理员配置的确定性失败关键词(一行一个)。
 	// 命中即把该 (group, model, channel) 组合直接摘除。
 	//
@@ -172,6 +182,8 @@ func InitAutoModelSettingsFromEnv() {
 		common.GetEnvOrDefault("AUTO_MODEL_SCORE_DECAY_MINUTES", autoModelDefaultScoreDecayMinutes), 1)
 	autoModelScoreRefreshSeconds = sanitizePositive(
 		common.GetEnvOrDefault("AUTO_MODEL_SCORE_REFRESH_SECONDS", autoModelDefaultScoreRefreshSeconds), 1)
+	autoModelPenaltyWhitelistMinutes = sanitizePositive(
+		common.GetEnvOrDefault("AUTO_MODEL_PENALTY_WHITELIST_MINUTES", autoModelDefaultPenaltyWhitelistMinutes), 1)
 }
 
 // sanitizePositive 把不可能的数值收敛到默认值,避免面板写进 0 或负数。
@@ -382,4 +394,171 @@ func parseAutoModelPermanentKeywords(value string) []string {
 		result = append(result, keyword)
 	}
 	return result
+}
+
+// AutoModelPenaltyWhitelistMinutes 返回白名单组合触发 error 时的固定惩罚时长(分钟,默认 10)。
+func AutoModelPenaltyWhitelistMinutes() int {
+	autoModelSettingsMutex.RLock()
+	defer autoModelSettingsMutex.RUnlock()
+	return autoModelPenaltyWhitelistMinutes
+}
+
+// SetAutoModelPenaltyWhitelistMinutes 设置白名单组合触发 error 时的固定惩罚时长(分钟,至少 1)。
+func SetAutoModelPenaltyWhitelistMinutes(value int) {
+	autoModelSettingsMutex.Lock()
+	defer autoModelSettingsMutex.Unlock()
+	autoModelPenaltyWhitelistMinutes = sanitizePositive(value, 1)
+}
+
+// IsAutoModelPenaltyWhitelisted 判断指定 (渠道ID, 模型名) 是否在白名单中。
+func IsAutoModelPenaltyWhitelisted(channelID int, modelName string) bool {
+	modelName = strings.TrimSpace(modelName)
+	if channelID <= 0 || modelName == "" {
+		return false
+	}
+	autoModelSettingsMutex.RLock()
+	defer autoModelSettingsMutex.RUnlock()
+	if len(autoModelPenaltyWhitelist) == 0 {
+		return false
+	}
+	models := autoModelPenaltyWhitelist[channelID]
+	if len(models) == 0 {
+		return false
+	}
+	return models[modelName] || models["*"]
+}
+
+// GetAutoModelPenaltyWhitelist 返回白名单的深拷贝(channelID -> 排序后的模型名切片)。
+func GetAutoModelPenaltyWhitelist() map[string][]string {
+	autoModelSettingsMutex.RLock()
+	defer autoModelSettingsMutex.RUnlock()
+	result := make(map[string][]string, len(autoModelPenaltyWhitelist))
+	for channelID, models := range autoModelPenaltyWhitelist {
+		if len(models) == 0 {
+			continue
+		}
+		names := make([]string, 0, len(models))
+		for name := range models {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		result[strconv.Itoa(channelID)] = names
+	}
+	return result
+}
+
+// AutoModelPenaltyWhitelistToJSONString 序列化白名单配置供面板读取。
+func AutoModelPenaltyWhitelistToJSONString() string {
+	whitelist := GetAutoModelPenaltyWhitelist()
+	if len(whitelist) == 0 {
+		return ""
+	}
+	bytes, err := common.Marshal(whitelist)
+	if err != nil {
+		return ""
+	}
+	return string(bytes)
+}
+
+// ValidateAutoModelPenaltyWhitelist 校验白名单配置(支持 JSON 对象 {"channelId": ["model1"]} 或每行 "channelId:modelName" / JSON 数组 ["channelId:modelName"])。
+func ValidateAutoModelPenaltyWhitelist(raw string) error {
+	_, err := parseAutoModelPenaltyWhitelist(raw)
+	return err
+}
+
+// SetAutoModelPenaltyWhitelist 解析并更新白名单配置。
+func SetAutoModelPenaltyWhitelist(raw string) error {
+	parsed, err := parseAutoModelPenaltyWhitelist(raw)
+	if err != nil {
+		return err
+	}
+	autoModelSettingsMutex.Lock()
+	autoModelPenaltyWhitelist = parsed
+	autoModelSettingsMutex.Unlock()
+	return nil
+}
+
+func parseAutoModelPenaltyWhitelist(raw string) (map[int]map[string]bool, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "{}" || trimmed == "[]" {
+		return nil, nil
+	}
+	addItem := func(dst map[int]map[string]bool, chStr, modelName string) error {
+		chStr = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(chStr), "#"))
+		chID, err := strconv.Atoi(chStr)
+		if err != nil || chID <= 0 {
+			return fmt.Errorf("无效的渠道 ID: %s", chStr)
+		}
+		modelName = strings.TrimSpace(modelName)
+		if modelName == "" {
+			return fmt.Errorf("渠道 #%d 下存在空的模型名", chID)
+		}
+		if IsAutoModelName(modelName) {
+			return fmt.Errorf("白名单不能包含 auto 本身")
+		}
+		if dst[chID] == nil {
+			dst[chID] = make(map[string]bool)
+		}
+		dst[chID][modelName] = true
+		return nil
+	}
+
+	result := make(map[int]map[string]bool)
+	if strings.HasPrefix(trimmed, "{") {
+		var obj map[string][]string
+		if err := common.UnmarshalJsonStr(trimmed, &obj); err != nil {
+			return nil, fmt.Errorf("必须是合法的 JSON 对象，键为渠道 ID，值为模型名数组: %w", err)
+		}
+		for chStr, models := range obj {
+			for _, m := range models {
+				if err := addItem(result, chStr, m); err != nil {
+					return nil, err
+				}
+			}
+		}
+		return result, nil
+	}
+	if strings.HasPrefix(trimmed, "[") {
+		var arr []string
+		if err := common.UnmarshalJsonStr(trimmed, &arr); err != nil {
+			return nil, fmt.Errorf("必须是合法的 JSON 数组: %w", err)
+		}
+		for _, entry := range arr {
+			entry = strings.TrimSpace(entry)
+			if entry == "" {
+				continue
+			}
+			chStr, modelName, ok := splitChannelModelPair(entry)
+			if !ok {
+				return nil, fmt.Errorf("无效的白名单项 %q，格式应为 渠道ID:模型名", entry)
+			}
+			if err := addItem(result, chStr, modelName); err != nil {
+				return nil, err
+			}
+		}
+		return result, nil
+	}
+	for _, line := range strings.Split(trimmed, "\n") {
+		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if line == "" {
+			continue
+		}
+		chStr, modelName, ok := splitChannelModelPair(line)
+		if !ok {
+			return nil, fmt.Errorf("无效的白名单行 %q，格式应为 渠道ID:模型名", line)
+		}
+		if err := addItem(result, chStr, modelName); err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
+}
+
+func splitChannelModelPair(entry string) (string, string, bool) {
+	for _, sep := range []string{":", "/"} {
+		if idx := strings.Index(entry, sep); idx > 0 && idx < len(entry)-1 {
+			return entry[:idx], entry[idx+1:], true
+		}
+	}
+	return "", "", false
 }

@@ -2,10 +2,12 @@ package controller
 
 import (
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 )
@@ -56,5 +58,65 @@ func DeleteAutoModelCooldown(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
+	})
+}
+
+type autoModelChannelOption struct {
+	ID     int      `json:"id"`
+	Name   string   `json:"name"`
+	Status int      `json:"status"`
+	Models []string `json:"models"`
+}
+
+// GetAutoModelChannelOptions 返回渠道及其模型列表，供面板选择「渠道下模型白名单」。
+func GetAutoModelChannelOptions(c *gin.Context) {
+	if model.DB == nil {
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"message": "",
+			"data":    []autoModelChannelOption{},
+		})
+		return
+	}
+	var rows []struct {
+		ID     int    `gorm:"column:id"`
+		Name   string `gorm:"column:name"`
+		Status int    `gorm:"column:status"`
+		Models string `gorm:"column:models"`
+	}
+	if err := model.DB.Model(&model.Channel{}).
+		Select("id, name, status, models").
+		Order("id asc").
+		Find(&rows).Error; err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "加载渠道模型列表失败: " + err.Error(),
+		})
+		return
+	}
+	options := make([]autoModelChannelOption, 0, len(rows))
+	for _, row := range rows {
+		seen := make(map[string]bool)
+		models := make([]string, 0)
+		for _, m := range strings.Split(row.Models, ",") {
+			m = strings.TrimSpace(m)
+			if m == "" || seen[m] || strings.EqualFold(m, "auto") {
+				continue
+			}
+			seen[m] = true
+			models = append(models, m)
+		}
+		sort.Strings(models)
+		options = append(options, autoModelChannelOption{
+			ID:     row.ID,
+			Name:   row.Name,
+			Status: row.Status,
+			Models: models,
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "",
+		"data":    options,
 	})
 }

@@ -202,6 +202,7 @@ func SetApiRouter(router *gin.Engine) {
 			optionRoute.DELETE("/channel_affinity_cache", controller.ClearChannelAffinityCache)
 			optionRoute.GET("/auto_model_cooldowns", controller.GetAutoModelCooldowns)
 			optionRoute.DELETE("/auto_model_cooldowns", controller.DeleteAutoModelCooldown)
+			optionRoute.GET("/auto_model_channel_options", controller.GetAutoModelChannelOptions)
 			optionRoute.DELETE("/auto_model_scores", controller.ClearAutoModelNegativeEffects)
 			optionRoute.POST("/auto_model_scores/batch", controller.ClearAutoModelNegativeEffectsBatch)
 			optionRoute.POST("/rest_model_ratio", controller.ResetModelRatio)

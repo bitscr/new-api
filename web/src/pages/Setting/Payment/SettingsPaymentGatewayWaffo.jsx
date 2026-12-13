@@ -569,6 +569,7 @@ export default function SettingsPaymentGatewayWaffo(props) {
             rowKey={(record, index) => index}
             pagination={false}
             size='small'
+            scroll={{ x: 'max-content' }}
             empty={
               <Text type='tertiary'>{t('暂无支付方式，点击上方按钮新增')}</Text>
             }
