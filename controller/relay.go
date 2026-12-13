@@ -1929,8 +1929,6 @@ func flushAutoModelFeedback(c *gin.Context) {
 		case feedback.unusable:
 			service.RecordAutoModelUnusableAnswerAt(key.group, key.modelName, key.channelID, feedback.reason, feedback.observedAt)
 		case feedback.permanent:
-			// 确定性失败:直接把这个模型从这条渠道里摘除(渠道无剩余模型时自动
-			// 禁用),没有冷却等待;仍然只挡这一个组合。
 			service.RecordAutoModelPermanentFailureAt(key.group, key.modelName, key.channelID, feedback.reason, feedback.observedAt)
 		default:
 			service.RecordAutoModelOutcomeWithModeAt(key.group, key.modelName, key.channelID,
@@ -1944,7 +1942,9 @@ func flushAutoModelFeedback(c *gin.Context) {
 		if feedback.unusable {
 			feedbackAction = "unusable_cooldown"
 		}
-		if feedback.permanent {
+		if !feedback.success && operation_setting.IsAutoModelPenaltyWhitelisted(key.channelID, key.modelName) {
+			feedbackAction = "whitelist_cooldown"
+		} else if feedback.permanent {
 			feedbackAction = "retirement_requested"
 		}
 		logger.LogInfo(c, fmt.Sprintf("auto route diag: event=feedback group=%s model=%s channel=%d action=%s observed_at=%s publish_delay_ms=%d stream=%t latency_known=%t latency_ms=%d %s",

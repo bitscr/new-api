@@ -1635,8 +1635,7 @@ func TestChannel(c *gin.Context) {
 	milliseconds := tok.Sub(tik).Milliseconds()
 	go channel.UpdateResponseTime(milliseconds)
 	consumedTime := float64(milliseconds) / 1000.0
-	// 手动测试结果并入 auto 健康打分:成功提分并清除既有冷却,失败走抖动阶梯。
-	// localErr(请求未真正发出)已在上方提前返回,不会走到这里。
+	// 测试只应用失败策略，真实请求的评分不受影响。
 	service.RecordAutoModelTestOutcome(channel,
 		resolveChannelTestModel(channel, testModel),
 		result.newAPIError == nil, milliseconds, result.newAPIError)
@@ -1706,9 +1705,7 @@ func testAllChannels(notify bool) error {
 			result := testChannelWithUser(channel, testUserID, "", "", shouldUseStreamForAutomaticChannelTest(channel))
 			tok := time.Now()
 			milliseconds := tok.Sub(tik).Milliseconds()
-			// 手动/定时渠道测试结果并入 auto 健康打分:失败按与真实流量相同的
-			// 判据分档(命中确定性判据走长冷却,再犯摘除)。不支持的渠道类型
-			// (localErr)没有真实请求发出,不计入。
+			// 本地错误没有发出上游请求，不触发模型惩罚。
 			if result.localErr == nil {
 				service.RecordAutoModelTestOutcome(channel,
 					resolveChannelTestModel(channel, ""),

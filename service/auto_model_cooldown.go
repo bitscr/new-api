@@ -30,10 +30,10 @@ import (
 // 为什么需要它：内存里的健康分只做短期反应（约 10 分钟线性衰减归零），重启或者
 // 空闲一会儿就全没了，于是 auto 又会去挑那个排在最前面、但上游正在排队几十秒的
 // 候选，客户端等不到响应就报错。冷却窗口不衰减，只有到期才会被重新尝试；
-// 重复犯错时窗口逐级翻倍（15m → 30m → 1h → 2h → 4h → 6h 封顶）。
+// 普通组合重复犯错时逐级翻倍，白名单组合每次按固定时长重新计时。
 //
 // 判定规则（elapsedMs 是本次请求的总耗时）：
-//   - 任何成功 → 清除该组合的冷却（别的模型偶然成功不代表这个组合已经好了）。
+//   - 业务成功 → 清除普通冷却，白名单固定窗口内的成功仍计分但不提前解禁。
 //   - 失败 → 记该组合；耗时超过 autoModelSlowLatencyMs 时原因里带上耗时。
 //   - 耗时未知也按真实成败处理，不猜测延迟。
 //
@@ -78,7 +78,7 @@ func AutoModelCooldownSecondTierForValidation() time.Duration {
 }
 
 // autoModelCooldownState 是一条冷却记录的内存态。
-// 只有抖动(普通)冷却一种:确定性失败直接摘除组合；摘除写入失败时用普通冷却隔离。
+// 普通冷却保留阶梯等级，白名单固定窗口始终为第一级。
 type autoModelCooldownState struct {
 	Until     time.Time
 	Level     int
@@ -179,7 +179,8 @@ func loadAutoModelCooldownsLocked(ctx context.Context, db *gorm.DB) bool {
 		// cooldown deletion. Cooldown timestamps have only second precision:
 		// require success in a later second to avoid reversing same-second events.
 		if outcome := health[key]; outcome.SuccessCount > 0 && !outcome.PendingRecovery &&
-			outcome.LastObservedAt.Unix() > row.UpdatedAt {
+			outcome.LastObservedAt.Unix() > row.UpdatedAt &&
+			!(outcome.LastObservedAt.Before(until) && operation_setting.IsAutoModelPenaltyWhitelisted(row.ChannelId, row.Model)) {
 			state.Until = time.Time{}
 			state.pending = &autoModelCooldownPendingWrite{group: row.Group, name: row.Model, channelID: row.ChannelId, delete: true}
 			if recoveredAt := autoModelCooldownRecoveries[key]; outcome.LastObservedAt.After(recoveredAt) {
@@ -293,9 +294,15 @@ func applyAutoModelCooldownWithReasonAt(group, name string, channelID int, succe
 		observedAt = time.Now()
 	}
 	now := observedAt
+	whitelisted := operation_setting.IsAutoModelPenaltyWhitelisted(channelID, name)
 	if success {
-		// 成功就是恢复证据，不因首 token 慢而降级。慢只会让它在延迟池里
-		// 排到更快且同样可靠的路由后面。
+		// 指定模型的请求也会上报成功，但不能提前结束 auto 的固定窗口。
+		if whitelisted {
+			ensureAutoModelCooldownsLoaded()
+			if state, _ := autoModelCooldowns.Get(autoModelHealthKey(group, name, channelID)); state.Until.After(now) {
+				return
+			}
+		}
 		clearAutoModelCooldown(group, name, channelID, now)
 		return
 	}
@@ -310,8 +317,7 @@ func applyAutoModelCooldownWithReasonAt(group, name string, channelID int, succe
 	} else if reason == "" {
 		reason = "请求失败"
 	}
-	reason = truncateAutoModelCooldownReason(reason)
-	tripAutoModelCooldown(group, name, channelID, reason, now)
+	tripAutoModelCooldown(group, name, channelID, reason, now, whitelisted)
 
 	// 只冷却"这个渠道上的这个模型"。
 	// 早期版本在这里额外冷却了整条渠道（同上游的其它模型一并避让），但他的判断更准确：
@@ -328,15 +334,8 @@ func truncateAutoModelCooldownReason(reason string) string {
 	return string(runes[:maxRunes]) + "…"
 }
 
-// tripAutoModelCooldown 让一个 (分组, 模型, 渠道) 组合进入(或加重)抖动冷却。
-func tripAutoModelCooldown(group, name string, channelID int, reason string, now time.Time) {
-	if operation_setting.IsAutoModelPenaltyWhitelisted(channelID, name) {
-		tripAutoModelWhitelistCooldown(group, name, channelID, reason, now)
-		return
-	}
-	if group == "" || name == "" || channelID <= 0 {
-		return
-	}
+// tripAutoModelCooldown 让两种冷却策略共用同一套观测顺序和持久化逻辑。
+func tripAutoModelCooldown(group, name string, channelID int, reason string, now time.Time, whitelisted bool) {
 	if reason == "" {
 		reason = "请求失败"
 	}
@@ -366,95 +365,30 @@ func tripAutoModelCooldown(group, name string, channelID int, reason string, now
 		// above intact by clearing the old level only after it.
 		prev = autoModelCooldownState{}
 	}
-	state := nextAutoModelCooldown(prev, reason, now)
+	var state autoModelCooldownState
+	if whitelisted {
+		window := time.Duration(operation_setting.AutoModelPenaltyWhitelistMinutes()) * time.Minute
+		state = autoModelCooldownState{
+			Until: now.Add(window), Level: 1, UpdatedAt: now,
+			Reason: truncateAutoModelCooldownReason("白名单惩罚: " + reason),
+		}
+	} else {
+		state = nextAutoModelCooldown(prev, truncateAutoModelCooldownReason(reason), now)
+	}
 	state.pending = &autoModelCooldownPendingWrite{group: group, name: name, channelID: channelID}
 	autoModelCooldowns.Set(key, state)
 	if err := persistAutoModelCooldownLocked(ctx, db, key, state); err != nil {
 		return
 	}
 	common.SysLog(fmt.Sprintf("auto model: %s(渠道 %d)进入冷却,%s 后再试,等级 %d,原因:%s",
-		name, channelID, state.Until.Sub(now).Round(time.Second), state.Level, reason))
-}
-
-func applyAutoModelWhitelistCooldownAt(group, name string, channelID int, elapsedMs int64, failureReason string, observedAt time.Time) {
-	group = strings.TrimSpace(group)
-	name = strings.TrimSpace(name)
-	if group == "" || name == "" || channelID <= 0 {
-		return
-	}
-	if observedAt.IsZero() {
-		observedAt = time.Now()
-	}
-	reason := strings.TrimSpace(failureReason)
-	if elapsedMs > autoModelSlowLatencyMs {
-		if reason != "" {
-			reason = fmt.Sprintf("超时/失败（%dms）: %s", elapsedMs, reason)
-		} else {
-			reason = fmt.Sprintf("超时/失败（%dms）", elapsedMs)
-		}
-	} else if reason == "" {
-		reason = "请求失败"
-	}
-	reason = truncateAutoModelCooldownReason("白名单惩罚: " + reason)
-	tripAutoModelWhitelistCooldown(group, name, channelID, reason, observedAt)
-}
-
-// tripAutoModelWhitelistCooldown 对白名单内的 (渠道, 模型) 执行固定窗口惩罚(默认 10 分钟)，
-// 不做等级翻倍，到期后不残留 PendingRecovery。
-func tripAutoModelWhitelistCooldown(group, name string, channelID int, reason string, now time.Time) {
-	group = strings.TrimSpace(group)
-	name = strings.TrimSpace(name)
-	if group == "" || name == "" || channelID <= 0 {
-		return
-	}
-	if reason == "" {
-		reason = "白名单惩罚: 请求失败"
-	}
-	reason = truncateAutoModelCooldownReason(reason)
-	window := time.Duration(operation_setting.AutoModelPenaltyWhitelistMinutes()) * time.Minute
-	if window <= 0 {
-		window = 10 * time.Minute
-	}
-	db := model.DB
-	ctx, cancel := context.WithTimeout(context.Background(), autoModelScoreIOTimeout)
-	defer cancel()
-	autoModelCooldownMutex.Lock()
-	defer autoModelCooldownMutex.Unlock()
-	ensureAutoModelCooldownsLoadedLocked(ctx, db)
-
-	key := autoModelHealthKey(group, name, channelID)
-	if recoveredAt, recovered := autoModelCooldownRecoveries[key]; recovered {
-		if recoveredAt.After(now) {
-			return
-		}
-		delete(autoModelCooldownRecoveries, key)
-	}
-	prev, _ := autoModelCooldowns.Get(key)
-	if !prev.UpdatedAt.IsZero() && prev.UpdatedAt.After(now) {
-		return
-	}
-	state := autoModelCooldownState{
-		Until:     now.Add(window),
-		Level:     1,
-		Reason:    reason,
-		UpdatedAt: now,
-		pending:   &autoModelCooldownPendingWrite{group: group, name: name, channelID: channelID},
-	}
-	autoModelCooldowns.Set(key, state)
-	if err := persistAutoModelCooldownLocked(ctx, db, key, state); err != nil {
-		return
-	}
-	common.SysLog(fmt.Sprintf("auto model: 白名单组合 %s(渠道 %d)触发错误,禁止 %s 后自动回归路由池,原因:%s",
-		name, channelID, state.Until.Sub(now).Round(time.Second), reason))
+		name, channelID, state.Until.Sub(now).Round(time.Second), state.Level, state.Reason))
 }
 
 // RecordAutoModelPermanentFailure 处理一次确定性失败(命中管理员配置的
 // 确定性失败关键词,见 AutoModelPermanentFailure)。
 //
-// 没有冷却档:确定性失败重试也不会好,给它挂一个"过几小时再撞一次"的窗口
-// 只是推迟必然的失败,还会让废组合在窗口到期后再次被选中、再次浪费一次尝试。
-// 命中即把该 (分组, 模型, 渠道) 组合直接摘除(见 RetireAutoModelCombination):
-// 模型从渠道声明里删除、abilities 同步失效;渠道被摘空时自动禁用。
+// 白名单组合保留模型，失败计入评分并触发固定冷却。其他组合从渠道中摘除，
+// abilities 同步失效，渠道被摘空时自动禁用。
 //
 // 摘除失败(如数据库暂不可用)时先隔离该组合，防止新的请求持续撞上它。
 // 冷却到期后只作为待恢复后备；再次失败仍会尝试摘除。
@@ -481,28 +415,21 @@ func RecordAutoModelPermanentFailureAt(group, name string, channelID int, reason
 	if autoModelObservationCleared(key, observedAt) {
 		return
 	}
-	if operation_setting.IsAutoModelPenaltyWhitelisted(channelID, name) {
-		// 白名单内的 (渠道, 模型) 照常参与评分，但不执行确定性删除，只进入白名单固定惩罚窗口。
-		autoModelScoreMutex.Lock()
-		autoModelHealth.Update(key, func(current autoModelOutcome, exists bool) autoModelOutcome {
-			return updateAutoModelOutcome(current, exists, false, false, false, 0, observedAt)
-		})
-		autoModelScoreMutex.Unlock()
-		applyAutoModelWhitelistCooldownAt(group, name, channelID, 0, reason, observedAt)
-		return
-	}
-	// Keep the route publication lock until the retirement transaction and the
-	// cooldown cleanup have committed. An administrator clear arriving after
-	// this point installs its tombstone/barrier after the retirement.
-	if err := retireAutoModelCombinationLocked(group, name, channelID, reason); err != nil {
+	whitelisted := operation_setting.IsAutoModelPenaltyWhitelisted(channelID, name)
+	if !whitelisted {
+		err := retireAutoModelCombinationLocked(group, name, channelID, reason)
+		if err == nil {
+			return
+		}
 		common.SysError(fmt.Sprintf("auto model: retire %s(渠道 %d) failed: %s", name, channelID, err.Error()))
-		autoModelScoreMutex.Lock()
-		autoModelHealth.Update(key, func(current autoModelOutcome, exists bool) autoModelOutcome {
-			return updateAutoModelOutcome(current, exists, false, false, false, 0, observedAt)
-		})
-		autoModelScoreMutex.Unlock()
-		tripAutoModelCooldown(group, name, channelID, "摘除待重试: "+reason, observedAt)
+		reason = "摘除待重试: " + reason
 	}
+	autoModelScoreMutex.Lock()
+	autoModelHealth.Update(key, func(current autoModelOutcome, exists bool) autoModelOutcome {
+		return updateAutoModelOutcome(current, exists, false, false, false, 0, observedAt)
+	})
+	autoModelScoreMutex.Unlock()
+	tripAutoModelCooldown(group, name, channelID, reason, observedAt, whitelisted)
 }
 
 // RetireAutoModelCombination 把一个命中确定性关键词的 (分组, 模型, 渠道) 组合从

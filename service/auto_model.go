@@ -137,9 +137,8 @@ func RecordAutoModelUnusableAnswerAt(group, name string, channelID int, reason s
 	recordAutoModelOutcome(group, name, channelID, false, false, false, 0, 0, true, reason, observedAt)
 }
 
-// RecordAutoModelTestOutcome 只保留手动测试的确定性失败处理。测试请求的
-// 成功/延迟不是真实业务证据，不能写入新路由的可靠性或速度摘要，也不能清除
-// 冷却或证明路线恢复。命中确定性关键词仍按既有策略摘除组合。
+// RecordAutoModelTestOutcome 只处理渠道测试的失败。白名单使用固定冷却，其他组合
+// 仅在确定性失败时摘除。测试不计入业务评分，也不能提前解除冷却。
 func RecordAutoModelTestOutcome(channel *model.Channel, modelName string, success bool, elapsedMs int64, testErr *types.NewAPIError) {
 	if channel == nil || !operation_setting.AutoModelEnabled || success || testErr == nil {
 		return
@@ -148,34 +147,20 @@ func RecordAutoModelTestOutcome(channel *model.Channel, modelName string, succes
 	if name == "" || operation_setting.IsAutoModelName(name) {
 		return
 	}
-	if !AutoModelPermanentFailure(testErr) {
+	whitelisted := operation_setting.IsAutoModelPenaltyWhitelisted(channel.Id, name)
+	if !whitelisted && !AutoModelPermanentFailure(testErr) {
 		return
 	}
-	if operation_setting.IsAutoModelPenaltyWhitelisted(channel.Id, name) {
-		reason := testErr.Error()
-		if runes := []rune(reason); len(runes) > 200 {
-			reason = string(runes[:200])
+	reason := truncateAutoModelCooldownReason("渠道测试失败: " + testErr.Error())
+	now := time.Now()
+	for _, group := range channel.GetGroups() {
+		if group == "" {
+			continue
 		}
-		for _, group := range strings.Split(channel.Group, ",") {
-			group = strings.TrimSpace(group)
-			if group != "" {
-				tripAutoModelWhitelistCooldown(group, name, channel.Id, "白名单惩罚(手动测试失败): "+reason, time.Now())
-			}
-		}
-		return
-	}
-	reason := testErr.Error()
-	if runes := []rune(reason); len(runes) > 200 {
-		reason = string(runes[:200])
-	}
-	for _, group := range strings.Split(channel.Group, ",") {
-		group = strings.TrimSpace(group)
-		if group != "" {
-			// 手动测试的摘除失败仍不能伪造业务失败证据。真实业务反馈走
-			// RecordAutoModelPermanentFailure，只有它需要失败隔离后备。
-			if err := RetireAutoModelCombination(group, name, channel.Id, "手动测试失败: "+reason); err != nil {
-				common.SysError(fmt.Sprintf("auto model: manual test retire %s(渠道 %d) failed: %s", name, channel.Id, err.Error()))
-			}
+		if whitelisted {
+			tripAutoModelCooldown(group, name, channel.Id, reason, now, whitelisted)
+		} else if err := RetireAutoModelCombination(group, name, channel.Id, reason); err != nil {
+			common.SysError(fmt.Sprintf("auto model: manual test retire %s(渠道 %d) failed: %s", name, channel.Id, err.Error()))
 		}
 	}
 }
@@ -212,10 +197,10 @@ func recordAutoModelOutcome(group, name string, channelID int, success, stream, 
 		if reason == "" {
 			reason = "响应无有效内容"
 		}
-		tripAutoModelCooldown(group, name, channelID, reason, observedAt)
+		tripAutoModelCooldown(group, name, channelID, reason, observedAt, operation_setting.IsAutoModelPenaltyWhitelisted(channelID, name))
 		return
 	}
-	// 失败进入冷却（落库，跨重启生效）；成功清除冷却，慢成功只影响延迟排序。
+	// 失败进入冷却，成功可清除普通冷却，但不会提前结束白名单的固定窗口。
 	applyAutoModelCooldownWithReasonAt(group, name, channelID, success, elapsedMs, cooldownReason, observedAt)
 }
 

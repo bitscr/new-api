@@ -273,7 +273,7 @@ body[theme-mode='dark'] .site-background-glass .pricing-search-header::after {
 
 .site-background-glass .semi-card .semi-table,
 .site-background-glass .semi-card .semi-table-container,
-.site-background-glass .semi-card .semi-table-thead,
+.site-background-glass .semi-card:not(.table-scroll-card) .semi-table-thead,
 .site-background-glass .semi-card .semi-table-tbody,
 .site-background-glass .semi-card .semi-table-row,
 .site-background-glass .semi-card .semi-table-row-cell,
@@ -1093,7 +1093,7 @@ html.dark .sbg-variant-green {
 
 /* 表格滚动条样式 */
 .semi-table-body,
-.table-scroll-card .semi-card-body {
+.table-scroll-card > .semi-card-body {
   scrollbar-width: thin;
   scrollbar-color: rgba(140, 145, 155, 0.5) transparent;
 }
@@ -1415,84 +1415,48 @@ html.dark .with-pastel-balls::before {
   max-height: calc(100vh - 110px);
 }
 
-.table-scroll-card .semi-card-body {
-  flex: 1 1 auto;
+.table-scroll-card > .semi-card-body {
+  flex: 1;
   min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  overflow: auto;
 }
 
-.table-scroll-card .semi-card-body .semi-table-wrapper,
-.table-scroll-card .semi-card-body .semi-spin,
-.table-scroll-card .semi-card-body .semi-spin-children,
-.table-scroll-card .semi-card-body .semi-table-container {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
+@media (min-width: 768px) {
+  /* 搜索区和分页占用的高度会变化，表格只使用卡片正文的可用空间。 */
+  .table-scroll-card > .semi-card-body {
+    container-type: size;
+  }
 
-.table-scroll-card .semi-card-body .semi-table-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto !important;
-}
+  /* 两个方向都由 Semi 原生滚动区处理，表头和内容共用同一张表。 */
+  .table-scroll-card > .semi-card-body > .semi-table-wrapper .semi-table-body {
+    height: 100cqh;
+    overflow: auto;
+    isolation: isolate;
+  }
 
-.table-scroll-card .semi-card-body .semi-table {
-  width: max-content;
-  min-width: 100%;
-  table-layout: auto;
-}
+  .table-scroll-card .semi-table {
+    min-width: 100%;
+    table-layout: auto;
+  }
 
-.table-scroll-card .semi-card-body .semi-table-thead > .semi-table-row > .semi-table-row-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background-color: var(--semi-color-bg-0);
-  white-space: nowrap;
-}
+  .table-scroll-card .semi-table-thead {
+    position: sticky;
+    top: 0;
+    z-index: 102;
+    background: var(--semi-color-bg-1);
+  }
 
-.table-scroll-card .semi-card-body .semi-table-thead > .semi-table-row > .semi-table-row-head.semi-table-cell-fixed-left,
-.table-scroll-card .semi-card-body .semi-table-thead > .semi-table-row > .semi-table-row-head.semi-table-cell-fixed-right {
-  z-index: 3;
-}
-
-.table-scroll-card .semi-card-body .semi-table-tbody > .semi-table-row > .semi-table-row-cell {
-  white-space: nowrap;
-}
-
-.table-scroll-card .semi-card-body table {
-  white-space: nowrap;
-}
-
-.table-scroll-card .semi-card-body::-webkit-scrollbar {
-  width: 6px;
-  height: 8px;
-}
-
-.table-scroll-card .semi-card-body::-webkit-scrollbar-thumb {
-  background: rgba(140, 145, 155, 0.5);
-  border-radius: 4px;
-}
-
-.table-scroll-card .semi-card-body::-webkit-scrollbar-thumb:hover {
-  background: rgba(110, 115, 125, 0.75);
-}
-
-.table-scroll-card .semi-card-body::-webkit-scrollbar-track {
-  background: transparent;
+  .table-scroll-card .semi-table-row-head,
+  .table-scroll-card .semi-table-row:not(.semi-table-row-expand)
+    > .semi-table-row-cell {
+    white-space: nowrap;
+  }
 }
 
 @media (max-width: 767px) {
   .table-scroll-card {
     height: calc(100vh - 77px);
     max-height: calc(100vh - 77px);
-  }
-
-  .table-scroll-card .semi-card-body {
-    overflow-y: auto;
   }
 
   .semi-input-suffix-text {

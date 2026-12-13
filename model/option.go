@@ -787,6 +787,8 @@ func updateOptionMap(key string, value string) (err error) {
 		autoModelSetIntOption(value, operation_setting.SetAutoModelScoreRefreshSeconds)
 	case "AutoModelPenaltyWhitelist":
 		err = operation_setting.SetAutoModelPenaltyWhitelist(value)
+		// 旧的逐行和数组配置也按渠道分组回显，面板只处理一种格式。
+		common.OptionMap[key] = operation_setting.AutoModelPenaltyWhitelistToJSONString()
 	case "AutoModelPenaltyWhitelistMinutes":
 		autoModelSetIntOption(value, operation_setting.SetAutoModelPenaltyWhitelistMinutes)
 	case "AutoModelPermanentKeywords":

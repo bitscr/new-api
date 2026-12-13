@@ -149,7 +149,7 @@ var (
 	autoModelScoreRefreshSeconds     = autoModelDefaultScoreRefreshSeconds
 	autoModelPenaltyWhitelistMinutes = autoModelDefaultPenaltyWhitelistMinutes
 	// autoModelPenaltyWhitelist 是渠道下模型白名单(channelID -> modelName -> true)。
-	// 白名单内的 (渠道, 模型) 组合不受到原有的翻倍冷却阶梯、确定性摘除与可靠性降级惩罚，
+	// 白名单组合照常参与评分，免于冷却翻倍和确定性摘除。
 	// 每次触发 error 时仅按 autoModelPenaltyWhitelistMinutes 固定时长暂停，时间结束自动回归路由池。
 	autoModelPenaltyWhitelist map[int]map[string]bool
 	// autoModelPermanentKeywords 是管理员配置的确定性失败关键词(一行一个)。
