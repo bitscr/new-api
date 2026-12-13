@@ -394,7 +394,7 @@ const renderOperations = (
   }
 
   return (
-    <Space wrap>
+    <Space wrap={false}>
       <SplitButtonGroup
         className='overflow-hidden'
         aria-label={t('项目操作按钮组')}

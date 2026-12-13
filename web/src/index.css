@@ -1093,32 +1093,27 @@ html.dark .sbg-variant-green {
 
 /* 表格滚动条样式 */
 .semi-table-body,
-.semi-table-container {
-  scrollbar-width: auto;
-  scrollbar-color: rgba(140, 145, 155, 0.65) rgba(140, 145, 155, 0.14);
+.table-scroll-card .semi-card-body {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 145, 155, 0.5) transparent;
 }
 
-.semi-table-body::-webkit-scrollbar,
-.semi-table-container::-webkit-scrollbar {
-  width: 10px;
-  height: 12px;
+.semi-table-body::-webkit-scrollbar {
+  width: 6px;
+  height: 8px;
 }
 
-.semi-table-body::-webkit-scrollbar-thumb,
-.semi-table-container::-webkit-scrollbar-thumb {
-  background: rgba(140, 145, 155, 0.65);
-  border-radius: 6px;
+.semi-table-body::-webkit-scrollbar-thumb {
+  background: rgba(140, 145, 155, 0.5);
+  border-radius: 4px;
 }
 
-.semi-table-body::-webkit-scrollbar-thumb:hover,
-.semi-table-container::-webkit-scrollbar-thumb:hover {
-  background: rgba(110, 115, 125, 0.85);
+.semi-table-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(110, 115, 125, 0.75);
 }
 
-.semi-table-body::-webkit-scrollbar-track,
-.semi-table-container::-webkit-scrollbar-track {
-  background: rgba(140, 145, 155, 0.14);
-  border-radius: 6px;
+.semi-table-body::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 /* 侧边抽屉滚动条样式 */
@@ -1416,8 +1411,6 @@ html.dark .with-pastel-balls::before {
 .table-scroll-card {
   display: flex;
   flex-direction: column;
-  width: 100%;
-  min-width: 0;
   height: calc(100vh - 110px);
   max-height: calc(100vh - 110px);
 }
@@ -1425,57 +1418,67 @@ html.dark .with-pastel-balls::before {
 .table-scroll-card .semi-card-body {
   flex: 1 1 auto;
   min-height: 0;
-  min-width: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
-.table-scroll-card .semi-card-body > .semi-table-wrapper {
+.table-scroll-card .semi-card-body .semi-table-wrapper,
+.table-scroll-card .semi-card-body .semi-spin,
+.table-scroll-card .semi-card-body .semi-spin-children,
+.table-scroll-card .semi-card-body .semi-table-container {
   flex: 1 1 auto;
   min-height: 0;
-  min-width: 0;
-  width: 100%;
   display: flex;
   flex-direction: column;
-}
-
-.table-scroll-card .semi-card-body > .semi-table-wrapper > .semi-spin,
-.table-scroll-card
-  .semi-card-body
-  > .semi-table-wrapper
-  > .semi-spin
-  > .semi-spin-children,
-.table-scroll-card .semi-card-body .semi-table-container,
-.table-scroll-card .semi-card-body .semi-table {
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
+  height: 100%;
 }
 
 .table-scroll-card .semi-card-body .semi-table-body {
   flex: 1 1 auto;
   min-height: 0;
-  min-width: 0;
-  width: 100%;
-  overflow-x: scroll !important;
-  overflow-y: auto !important;
+  overflow: auto !important;
+}
+
+.table-scroll-card .semi-card-body .semi-table {
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
+}
+
+.table-scroll-card .semi-card-body .semi-table-thead > .semi-table-row > .semi-table-row-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--semi-color-bg-0);
+  white-space: nowrap;
+}
+
+.table-scroll-card .semi-card-body .semi-table-thead > .semi-table-row > .semi-table-row-head.semi-table-cell-fixed-left,
+.table-scroll-card .semi-card-body .semi-table-thead > .semi-table-row > .semi-table-row-head.semi-table-cell-fixed-right {
+  z-index: 3;
+}
+
+.table-scroll-card .semi-card-body .semi-table-tbody > .semi-table-row > .semi-table-row-cell {
+  white-space: nowrap;
+}
+
+.table-scroll-card .semi-card-body table {
+  white-space: nowrap;
 }
 
 .table-scroll-card .semi-card-body::-webkit-scrollbar {
   width: 6px;
+  height: 8px;
 }
 
 .table-scroll-card .semi-card-body::-webkit-scrollbar-thumb {
-  background: rgba(var(--semi-grey-2), 0.3);
-  border-radius: 2px;
+  background: rgba(140, 145, 155, 0.5);
+  border-radius: 4px;
 }
 
 .table-scroll-card .semi-card-body::-webkit-scrollbar-thumb:hover {
-  background: rgba(var(--semi-grey-2), 0.5);
+  background: rgba(110, 115, 125, 0.75);
 }
 
 .table-scroll-card .semi-card-body::-webkit-scrollbar-track {
@@ -1486,6 +1489,10 @@ html.dark .with-pastel-balls::before {
   .table-scroll-card {
     height: calc(100vh - 77px);
     max-height: calc(100vh - 77px);
+  }
+
+  .table-scroll-card .semi-card-body {
+    overflow-y: auto;
   }
 
   .semi-input-suffix-text {

@@ -751,7 +751,7 @@ export const getLogsColumns = ({
           record.type === 2 ||
           record.type === 5 ||
           record.type === 6 ? (
-          <div className='flex flex-wrap items-center gap-1'>
+          <div className='inline-flex items-center gap-1 whitespace-nowrap'>
             {renderModelName(record, copyText, t)}
             {record.type === 2 &&
               typeof effort === 'string' &&

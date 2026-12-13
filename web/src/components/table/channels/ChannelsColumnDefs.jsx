@@ -792,7 +792,7 @@ export const getChannelsColumns = ({
           }
 
           return (
-            <Space wrap>
+            <Space wrap={false}>
               <SplitButtonGroup
                 className='overflow-hidden'
                 aria-label={t('测试单个渠道操作项目组')}
@@ -890,7 +890,7 @@ export const getChannelsColumns = ({
         } else {
           // 标签操作按钮
           return (
-            <Space wrap>
+            <Space wrap={false}>
               <Button
                 type='tertiary'
                 size='small'

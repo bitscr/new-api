@@ -61,30 +61,9 @@ const CardTable = ({
     const resolvedScroll = tableProps.scroll
       ? { x: 'max-content', ...tableProps.scroll }
       : { x: 'max-content' };
-    if (
-      resolvedScroll.x === 'max-content' ||
-      resolvedScroll.x === true ||
-      resolvedScroll.x === undefined
-    ) {
-      resolvedScroll.x = 'max(100% + 1px, max-content)';
-    }
-    const mergedClassName = [tableProps.className, 'overflow-x-auto']
-      .filter(Boolean)
-      .join(' ')
-      .replace(/\boverflow-hidden\b/g, '')
-      .trim();
     const finalTableProps = hidePagination
-      ? {
-          ...tableProps,
-          className: mergedClassName,
-          scroll: resolvedScroll,
-          pagination: false,
-        }
-      : {
-          ...tableProps,
-          className: mergedClassName,
-          scroll: resolvedScroll,
-        };
+      ? { ...tableProps, scroll: resolvedScroll, pagination: false }
+      : { ...tableProps, scroll: resolvedScroll };
 
     return (
       <Table

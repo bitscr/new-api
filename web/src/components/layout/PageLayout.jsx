@@ -281,7 +281,6 @@ const PageLayout = () => {
                   ? 'var(--sidebar-current-width)'
                   : '0',
               flex: '1 1 auto',
-              minWidth: 0,
               display: 'flex',
               flexDirection: 'column',
             }}
@@ -290,7 +289,6 @@ const PageLayout = () => {
               className='site-background-content'
               style={{
                 flex: '1 0 auto',
-                minWidth: 0,
                 overflowY: isMobile ? 'visible' : 'hidden',
                 WebkitOverflowScrolling: 'touch',
                 padding: shouldInnerPadding ? (isMobile ? '5px' : '24px') : '0',

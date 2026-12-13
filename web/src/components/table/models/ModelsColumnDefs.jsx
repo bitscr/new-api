@@ -185,7 +185,7 @@ const renderOperations = (
   t,
 ) => {
   return (
-    <Space wrap>
+    <Space wrap={false}>
       {record.status === 1 ? (
         <Button
           type='danger'
